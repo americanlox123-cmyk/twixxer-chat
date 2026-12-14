@@ -37,7 +37,7 @@ module.exports = function browserSession(app, getPool, finishLogin, revokeSocket
 
     app.post('/session/prepare', accept, (req, res) => {
         if (!readCookie(req.headers, PENDING)) {
-            res.cookie(PENDING, random(), { ...cookieOptions, maxAge: TTL });
+            res.cookie(PENDING, random(), cookieOptions);
         }
         res.sendStatus(204);
     });
