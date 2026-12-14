@@ -1,0 +1,22 @@
+{
+  "name": "Kirra",
+  "short_name": "Kirra",
+  "lang": "ru",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#121320",
+  "background_color": "#121320",
+  "icons": [
+    {
+      "src": "/kirra-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/kirra-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
+}

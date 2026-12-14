@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'self'; script-src-attr 'none'; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; script-src https://accounts.google.com/gsi/ 'sha256-4jBf/XXidwJd9lA6gZCytWN6fqNbyaKEF2kJhwQbbhQ=' 'sha256-ztD4u7jRfkO9mv2rqTtB/n1EcO+Q2w2Q3VORaapydks='">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin"><title>Вход в Kirra</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@700;800&display=swap">
+<style>
+:root{--bg:#0d0a15;--card:#181426;--surface:#251f38;--accent:#cfbeff;--ink:#2e1085;--hero:#4a2fab;--title:#ece4ff;--text:#eeeaf7;--muted:#b2a9c8;--art:#74224b}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;display:grid;place-items:center;min-height:100vh;min-height:100dvh;background:radial-gradient(ellipse at 5% 0%,color-mix(in srgb,var(--hero) 44%,transparent),transparent 55%),radial-gradient(ellipse at 95% 10%,color-mix(in srgb,var(--art) 38%,transparent),transparent 48%),var(--bg);color:var(--text);font:500 15px/1.5 Onest,system-ui,sans-serif;padding:16px}
+main{width:min(100%,440px);background:var(--card);border-radius:34px;overflow:hidden;border:1px solid color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:0 24px 80px #0003}
+header{padding:26px;background:var(--hero);color:var(--title);isolation:isolate;position:relative;overflow:hidden}
+header:before,header:after{content:'';position:absolute;z-index:-1;background:var(--art);height:250px;width:250px;top:-78px;right:-80px;border-radius:38%;transform:rotate(15deg);opacity:.48}
+header:after{background:var(--card);top:55%;left:-90px;border-radius:50%;opacity:.32}
+.brand,h1{font:800 21px/1.24 Unbounded,system-ui}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:32px}
+.brand svg{height:52px;width:52px;background:var(--accent);color:var(--ink);border-radius:38% 45% 36% 42%;transform:rotate(-6deg)}
+h1{font-size:clamp(20px,5.4vw,27px);margin:0}
+section{padding:24px}p{color:var(--muted);margin:0 0 20px}
+#google{display:flex;justify-content:center;min-height:42px}
+#code{display:flex;gap:clamp(3px,1vw,8px);font:700 clamp(20px,6vw,29px)/1 Unbounded,system-ui;font-variant-numeric:tabular-nums;user-select:all;cursor:text}
+#code span{display:grid;place-items:center;flex:1;min-width:0;background:var(--surface);color:var(--accent);border-radius:15px;height:68px}
+#code span:nth-child(3){margin-right:6px}
+.timer{display:flex;gap:12px;align-items:center;margin:15px 2px 21px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.track{height:4px;background:var(--surface);border-radius:4px;flex:1;overflow:hidden}
+#progress{height:100%;background:var(--accent);transform-origin:left}
+button{display:flex;gap:10px;justify-content:center;align-items:center;width:100%;font:600 15px Onest,system-ui;background:var(--accent);color:var(--ink);border:0;border-radius:20px;min-height:50px;cursor:pointer}
+button:hover{filter:brightness(1.05)}
+small{display:block;color:var(--muted);text-align:center;margin-top:16px}
+@media(prefers-reduced-motion:no-preference){main,#ready{animation:appear .32s ease-out}@keyframes appear{from{transform:translateY(10px);opacity:0}}#progress{transition:transform 1s linear}}
+</style>
+<script>
+const [challenge,palette]=location.hash.slice(1).split('.');
+history.replaceState(null,'',location.pathname);
+if(/^[a-f0-9]{60}$/.test(palette))['bg','card','surface','accent','ink','hero','title','text','muted','art'].forEach((key,i)=>document.documentElement.style.setProperty('--'+key,'#'+palette.slice(i*6,i*6+6)));
+</script>
+</head><body><main>
+<header><div class="brand"><svg class="kirra-logo" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill-rule="evenodd" fill="currentColor" d="M18 10H30A10 10 0 0 1 40 20V24A10 10 0 0 1 30 34H22L14 41V34H18A10 10 0 0 1 8 24V20A10 10 0 0 1 18 10Z M24 14.5C24.6 19.4 26.6 21.4 31.5 22C26.6 22.6 24.6 24.6 24 29.5C23.4 24.6 21.4 22.6 16.5 22C21.4 21.4 23.4 19.4 24 14.5Z"/></svg> Kirra</div><h1>Вход в Kirra</h1></header>
+<section><p id="info" role="status">Выберите аккаунт Google, чтобы продолжить вход в приложении.</p>
+<div id="google"></div>
+<div id="ready" hidden>
+<div id="code"></div>
+<div class="timer"><div class="track"><div id="progress"></div></div><time>3:00</time></div>
+<button id="copy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1"/></svg><span>Скопировать код</span></button>
+<small>Никому не сообщайте этот код.</small>
+</div></section></main>
+<script>
+const info=document.querySelector('#info'),btn=document.querySelector('#google'),ready=document.querySelector('#ready'),digits=document.querySelector('#code'),copy=document.querySelector('#copy');
+function failed(){btn.hidden=true;info.textContent='Не удалось подтвердить вход. Запустите вход заново из приложения Kirra.'}
+function showCode(code){
+ if(!/^\d{6}$/.test(code))return failed();
+ btn.hidden=true;ready.hidden=false;
+ document.querySelector('h1').textContent='Код для входа';
+ info.textContent='Вернитесь в приложение Kirra и введите эти шесть цифр.';
+ for(const digit of code){const n=document.createElement('span');n.textContent=digit;digits.append(n)}
+ const until=Date.now()+180000;
+ copy.onclick=async()=>{
+  if(Date.now()>=until)return;
+  try{await navigator.clipboard.writeText(code);copy.lastElementChild.textContent='Скопировано'}
+  catch{const range=document.createRange();range.selectNodeContents(digits);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);copy.lastElementChild.textContent='Скопируйте выделенный код'}
+ };
+ const interval=setInterval(tick,1000);
+ function tick(){
+  const time=Math.max(0,Math.ceil((until-Date.now())/1000));
+  document.querySelector('time').textContent=Math.floor(time/60)+':'+String(time%60).padStart(2,'0');
+  document.querySelector('#progress').style.transform='scaleX('+time/180+')';
+  if(!time){clearInterval(interval);ready.hidden=true;digits.replaceChildren();copy.onclick=null;document.querySelector('h1').textContent='Код истёк';info.textContent='Запустите вход заново из приложения Kirra.'}
+ }
+ document.addEventListener('visibilitychange',tick);tick();
+}
+
+function start(){
+ if(!/^[a-f0-9]{64}$/.test(challenge)||window!==top)return failed();
+ google.accounts.id.initialize({client_id:'848406632911-lqlg0dgrljmqdv08jp9dpq9t7p3k01ev.apps.googleusercontent.com',nonce:challenge,auto_select:false,callback:async ({credential})=>{
+  btn.replaceChildren();info.textContent='Проверяем аккаунт…';
+  try{
+   const r=await fetch('/app-google/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential,challenge})});
+   if(!r.ok)return failed();
+   const {code}=await r.json();showCode(code);
+  }catch{failed()}
+ }});
+ google.accounts.id.renderButton(btn,{shape:'pill',size:'large',theme:'outline'});
+}
+const identity=document.createElement('script');
+identity.onload=start;
+identity.onerror=failed;
+identity.src='https://accounts.google.com/gsi/client';
+document.head.append(identity);
+</script></body></html>
