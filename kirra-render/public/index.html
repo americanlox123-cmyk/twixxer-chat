@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'self'; script-src-attr 'none'; script-src 'sha256-nxQ1Tiob9uuEoD2/sHWHL1cHa3k/ddKGDJAXlIn7iZI=' 'sha256-jd0RM8xe73T7JRT0N/TfSxl3yxzvKv4iL40Xk2qo/Ak=' 'sha256-gouFdLasiWVaNePD5RUA0kyWqywCRcSD0YnPbAj302A=' 'sha256-k7gJ94r8Y64VV5c+MzcfHOhHgcSG61qWt6IXADoJUxQ=' 'sha256-PrZk9WG3eQwXJN2zfri7POQTI1Q/kGkyhrpuSt4Spo8=' https://cdn.socket.io/4.7.5/socket.io.min.js https://accounts.google.com/gsi/ https://cdn.jsdelivr.net/npm/@sapphi-red/web-noise-suppressor@0.3.5/; worker-src 'self' blob:; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob: data:; connect-src 'self' data: blob: https://accounts.google.com https://cdn.jsdelivr.net; frame-src https://accounts.google.com">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'self'; script-src-attr 'none'; script-src 'sha256-nxQ1Tiob9uuEoD2/sHWHL1cHa3k/ddKGDJAXlIn7iZI=' 'sha256-/4OJzd/7bFpVd1caRND0qswf8Q8jBtR7YOkEYosqG3g=' 'sha256-gouFdLasiWVaNePD5RUA0kyWqywCRcSD0YnPbAj302A=' 'sha256-k7gJ94r8Y64VV5c+MzcfHOhHgcSG61qWt6IXADoJUxQ=' 'sha256-PrZk9WG3eQwXJN2zfri7POQTI1Q/kGkyhrpuSt4Spo8=' https://cdn.socket.io/4.7.5/socket.io.min.js https://accounts.google.com/gsi/ https://cdn.jsdelivr.net/npm/@sapphi-red/web-noise-suppressor@0.3.5/; worker-src 'self' blob:; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob: data:; connect-src 'self' data: blob: https://accounts.google.com https://cdn.jsdelivr.net; frame-src https://accounts.google.com">
 <script>
 (() => {
     // Migrate only storage owned by previous Kirra builds on this origin.
@@ -640,6 +640,26 @@
            ЭКРАН ВХОДА / РЕГИСТРАЦИИ / 2FA / ВОССТАНОВЛЕНИЯ (MD3 EXPRESSIVE)
            ========================================================================== */
 
+        #session-startup {
+            position: fixed;
+            inset: 0;
+            z-index: 999;
+            display: grid;
+            place-content: center;
+            justify-items: center;
+            gap: 12px;
+            background: var(--md-surface);
+            color: var(--md-on-surface-variant);
+            text-align: center;
+            padding: 24px;
+        }
+        #session-startup[hidden] { display: none; }
+        #session-startup strong { color: var(--md-on-surface); font-size: 1.4rem; }
+        #session-startup > * { animation: session-status-in 180ms ease 240ms both; }
+        @keyframes session-status-in { from { opacity: 0; } to { opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) {
+            #session-startup > * { animation: none; }
+        }
         #login-overlay {
             position: fixed;
             inset: 0;
@@ -3344,6 +3364,11 @@ dialog.kirra-native-dialog.confirm-card{padding:24px;border-radius:30px}
         </defs>
     </svg>
 
+    <div id="session-startup">
+        <strong>Kirra</strong>
+        <span id="session-startup-status" role="status">Подключаемся…</span>
+        <button type="button" class="md3-modal-btn secondary" id="session-startup-retry" hidden>Повторить</button>
+    </div>
     <!-- Экран авторизации, регистрации, почты, 2FA и восстановления -->
     <div id="login-overlay">
         <div class="auth-theme-bar" aria-label="Выбор темы">
@@ -4126,7 +4151,27 @@ dialog.kirra-native-dialog.confirm-card{padding:24px;border-radius:30px}
             const appContainer = document.getElementById('app-container');
             const activeRoomName = document.getElementById('active-room-name');
 
-            loginOverlay.style.display='flex';
+            const sessionStartup = document.getElementById('session-startup');
+            const startupStatus = document.getElementById('session-startup-status');
+            const startupRetry = document.getElementById('session-startup-retry');
+            let startupTimeout;
+            function hideStartup() {
+                clearTimeout(startupTimeout);
+                sessionStartup.hidden = true;
+            }
+            function startupFailed() {
+                clearTimeout(startupTimeout);
+                if (sessionStartup.hidden) return;
+                startupStatus.textContent = 'Не удалось подключиться к Kirra.';
+                startupRetry.hidden = false;
+            }
+            function startWaiting() {
+                clearTimeout(startupTimeout);
+                if (sessionStartup.hidden) return;
+                startupStatus.textContent = 'Подключаемся…';
+                startupRetry.hidden = true;
+                startupTimeout = setTimeout(startupFailed, 20000);
+            }
             const SERVER_ORIGIN=location.origin;
             const socket = io(SERVER_ORIGIN + "/", { 
                 transports: ['polling', 'websocket'],
@@ -5588,7 +5633,7 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                 });
             }
 
-            socket.on('connect', async () => {
+            async function restoreBrowserSession() {
                 const connection = socket.id;
                 browserSessionReady = new Promise(resolve => {
                     socket.timeout(8000).emit('browser session challenge', (error, challenge) => {
@@ -5598,6 +5643,12 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                 });
                 const result = await browserSessionReady;
                 if (!socket.connected || socket.id !== connection) return;
+                if (result?.status === 204 && !myUserId) {
+                    hideStartup();
+                    loginOverlay.style.display = 'flex';
+                } else if (!result?.ok) {
+                    startupFailed();
+                }
                 if (pendingAuth) {
                     const auth = pendingAuth;
                     pendingAuth = null;
@@ -5610,7 +5661,13 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                     return;
                 }
                 if (result?.status === 204 && myUserId && !signingOut) location.reload();
-            });
+            }
+            socket.on('connect', restoreBrowserSession);
+            startupRetry.onclick = () => {
+                startWaiting();
+                if (socket.connected) restoreBrowserSession();
+                else socket.connect();
+            };
 
             // Запрашиваем пуш-уведомления при первом клике на форму входа/регистрации (Защита от блокировок браузера)
             function requestNotificationPermission() {
@@ -6316,6 +6373,7 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                     const sessionResponse = await savingSession;
                     if (!sessionResponse?.ok) kirraDialog('Не удалось сохранить вход в браузере. После обновления страницы потребуется войти снова.');
                 }
+                hideStartup();
                 loginOverlay.style.display = 'none';
                 appContainer.style.display = 'flex';
                 
@@ -10073,6 +10131,7 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                     remoteAudio.volume = parseFloat(e.target.value);
                 }
             });
+            startWaiting();
             socket.connect();
         })();
     </script>
