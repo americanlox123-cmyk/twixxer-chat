@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'self'; script-src-attr 'none'; script-src 'sha256-nxQ1Tiob9uuEoD2/sHWHL1cHa3k/ddKGDJAXlIn7iZI=' 'sha256-/4OJzd/7bFpVd1caRND0qswf8Q8jBtR7YOkEYosqG3g=' 'sha256-gouFdLasiWVaNePD5RUA0kyWqywCRcSD0YnPbAj302A=' 'sha256-k7gJ94r8Y64VV5c+MzcfHOhHgcSG61qWt6IXADoJUxQ=' 'sha256-PrZk9WG3eQwXJN2zfri7POQTI1Q/kGkyhrpuSt4Spo8=' https://cdn.socket.io/4.7.5/socket.io.min.js https://accounts.google.com/gsi/ https://cdn.jsdelivr.net/npm/@sapphi-red/web-noise-suppressor@0.3.5/; worker-src 'self' blob:; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob: data:; connect-src 'self' data: blob: https://accounts.google.com https://cdn.jsdelivr.net; frame-src https://accounts.google.com">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'self'; script-src-attr 'none'; script-src 'sha256-nxQ1Tiob9uuEoD2/sHWHL1cHa3k/ddKGDJAXlIn7iZI=' 'sha256-hCu9EtbfaM/sQoNIsoeYdAjqz90Ebzf3dXq2ljy8d1w=' 'sha256-c5np6oBBbacE1SX9+XFTMrMMbXCS32yLvPvPX+cMV5c=' 'sha256-k7gJ94r8Y64VV5c+MzcfHOhHgcSG61qWt6IXADoJUxQ=' 'sha256-PrZk9WG3eQwXJN2zfri7POQTI1Q/kGkyhrpuSt4Spo8=' https://cdn.socket.io/4.7.5/socket.io.min.js https://accounts.google.com/gsi/ https://cdn.jsdelivr.net/npm/@sapphi-red/web-noise-suppressor@0.3.5/; worker-src 'self' blob:; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob: data:; connect-src 'self' data: blob: https://accounts.google.com https://cdn.jsdelivr.net; frame-src https://accounts.google.com">
 <script>
 (() => {
     // Migrate only storage owned by previous Kirra builds on this origin.
@@ -640,26 +640,15 @@
            ЭКРАН ВХОДА / РЕГИСТРАЦИИ / 2FA / ВОССТАНОВЛЕНИЯ (MD3 EXPRESSIVE)
            ========================================================================== */
 
-        #session-startup {
-            position: fixed;
-            inset: 0;
-            z-index: 999;
-            display: grid;
-            place-content: center;
-            justify-items: center;
-            gap: 12px;
-            background: var(--md-surface);
-            color: var(--md-on-surface-variant);
-            text-align: center;
-            padding: 24px;
-        }
-        #session-startup[hidden] { display: none; }
-        #session-startup strong { color: var(--md-on-surface); font-size: 1.4rem; }
-        #session-startup > * { animation: session-status-in 180ms ease 240ms both; }
-        @keyframes session-status-in { from { opacity: 0; } to { opacity: 1; } }
-        @media (prefers-reduced-motion: reduce) {
-            #session-startup > * { animation: none; }
-        }
+        body[data-session-loading] #app-container { display: flex; }
+        body[data-session-loading] :is(.drawer-user-pill, #chat-search-section, #chat-fab, #chat-empty-state) { visibility: hidden; }
+        body[data-session-loading] #nav-rail { opacity: .65; }
+        #session-startup-status { display: none; }
+        #session-startup-retry[hidden] { display: none; }
+        body[data-session-loading] #drawer-title-label,
+        body[data-rooms-loading]:has(#sb-tab-chats.active) #drawer-title-label { display: none; }
+        body[data-session-loading] #session-startup-status,
+        body[data-rooms-loading]:has(#sb-tab-chats.active) #session-startup-status { display: inline; }
         #login-overlay {
             position: fixed;
             inset: 0;
@@ -3354,7 +3343,7 @@ dialog.kirra-native-dialog.confirm-card{padding:24px;border-radius:30px}
 
 </style>
 </head>
-<body>
+<body data-session-loading data-rooms-loading>
     <!-- Органические SVG-маски MD3 Expressive -->
     <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
         <defs>
@@ -3364,11 +3353,6 @@ dialog.kirra-native-dialog.confirm-card{padding:24px;border-radius:30px}
         </defs>
     </svg>
 
-    <div id="session-startup">
-        <strong>Kirra</strong>
-        <span id="session-startup-status" role="status">Подключаемся…</span>
-        <button type="button" class="md3-modal-btn secondary" id="session-startup-retry" hidden>Повторить</button>
-    </div>
     <!-- Экран авторизации, регистрации, почты, 2FA и восстановления -->
     <div id="login-overlay">
         <div class="auth-theme-bar" aria-label="Выбор темы">
@@ -3514,7 +3498,8 @@ dialog.kirra-native-dialog.confirm-card{padding:24px;border-radius:30px}
 
             <div class="sidebar-drawer">
                 <div class="drawer-header">
-                    <h2 id="drawer-section-title">Чаты</h2>
+                    <h2 id="drawer-section-title"><span id="drawer-title-label">Чаты</span><span id="session-startup-status" role="status">Подключение…</span></h2>
+                    <button type="button" class="filter-chip" id="session-startup-retry" hidden>Повторить</button>
                     <div class="drawer-user-pill">
                         <span class="drawer-online-dot"></span>
                         <span id="my-name">Загрузка...</span>
@@ -4151,24 +4136,28 @@ dialog.kirra-native-dialog.confirm-card{padding:24px;border-radius:30px}
             const appContainer = document.getElementById('app-container');
             const activeRoomName = document.getElementById('active-room-name');
 
-            const sessionStartup = document.getElementById('session-startup');
             const startupStatus = document.getElementById('session-startup-status');
             const startupRetry = document.getElementById('session-startup-retry');
+            const startupControls = document.querySelectorAll('#nav-rail, #sidebar-chats-content, #chat-container');
+            startupControls.forEach(control => { control.inert = true; });
             let startupTimeout;
             function hideStartup() {
                 clearTimeout(startupTimeout);
-                sessionStartup.hidden = true;
+                document.body.removeAttribute('data-session-loading');
+                startupControls.forEach(control => { control.inert = false; });
+                startupStatus.textContent = 'Подключение…';
+                startupRetry.hidden = true;
             }
             function startupFailed() {
                 clearTimeout(startupTimeout);
-                if (sessionStartup.hidden) return;
-                startupStatus.textContent = 'Не удалось подключиться к Kirra.';
+                if (!document.body.hasAttribute('data-session-loading')) return;
+                startupStatus.textContent = 'Нет связи';
                 startupRetry.hidden = false;
             }
             function startWaiting() {
                 clearTimeout(startupTimeout);
-                if (sessionStartup.hidden) return;
-                startupStatus.textContent = 'Подключаемся…';
+                if (!document.body.hasAttribute('data-session-loading')) return;
+                startupStatus.textContent = 'Подключение…';
                 startupRetry.hidden = true;
                 startupTimeout = setTimeout(startupFailed, 20000);
             }
@@ -5644,8 +5633,8 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                 const result = await browserSessionReady;
                 if (!socket.connected || socket.id !== connection) return;
                 if (result?.status === 204 && !myUserId) {
-                    hideStartup();
                     loginOverlay.style.display = 'flex';
+                    hideStartup();
                 } else if (!result?.ok) {
                     startupFailed();
                 }
@@ -5663,6 +5652,9 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                 if (result?.status === 204 && myUserId && !signingOut) location.reload();
             }
             socket.on('connect', restoreBrowserSession);
+            socket.on('disconnect', () => {
+                if (myUserId && !signingOut) document.body.setAttribute('data-rooms-loading', '');
+            });
             startupRetry.onclick = () => {
                 startWaiting();
                 if (socket.connected) restoreBrowserSession();
@@ -7228,7 +7220,11 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                     roomsList.insertBefore(row, roomsList.firstChild);
                 }
             }
-            socket.on('rooms list', (rooms) => { lastRooms = rooms; renderRooms(rooms); });
+            socket.on('rooms list', (rooms) => {
+                lastRooms = rooms;
+                renderRooms(rooms);
+                document.body.removeAttribute('data-rooms-loading');
+            });
 
             // Логика свайпов для архива — подложка только при движении
             let touchStartX = 0;
@@ -10421,7 +10417,7 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
             }
 
             // Синхронизация заголовка средней панели при переключении рейки
-            const drawerTitle = document.getElementById('drawer-section-title');
+            const drawerTitle = document.getElementById('drawer-title-label');
             const tabMap = [
                 ['sb-tab-chats', 'Чаты'],
                 ['sb-tab-friends', 'Друзья'],
