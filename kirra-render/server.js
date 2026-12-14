@@ -722,6 +722,7 @@ async function completeLogin(socket, user, extra) {
         kirraNotice(user.id,'Новая сессия: '+new Date().toISOString()+'\nУстройство: '+ua+'\nЕсли это не вы, завершите сессию в настройках безопасности.').catch(e=>console.error('Kirra notice:',e.message));
     }
     socket.emit('auth success', {
+        saveBrowserSession: !extra?.existingToken,
         id: user.id, username: user.username, color: user.color,
         quietUntil:Number(user.quiet_until)||0,
         status_emoji: socket.status_emoji, avatar: socket.avatar, banner: socket.banner, bio: socket.bio,
@@ -1019,7 +1020,7 @@ async function getIceServers() {
 
 const browserSessions = require('./browser-session')(app, () => pool, completeLogin, kickSessions);
 io.on('connection', (socket) => {
-    socket.on('resume session', reply => browserSessions.resume(socket, reply));
+    socket.on('browser session challenge', reply => browserSessions.challenge(socket, reply));
 
     // Discover: authenticated catalog and server-side moderation.
     function discoverHandler(event, fn) {

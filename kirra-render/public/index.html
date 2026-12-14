@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'self'; script-src-attr 'none'; script-src 'sha256-nxQ1Tiob9uuEoD2/sHWHL1cHa3k/ddKGDJAXlIn7iZI=' 'sha256-uqjYk7WOC+iGL2kqk1vhbnfwqvyxhzUNfmecYYrM87g=' 'sha256-gouFdLasiWVaNePD5RUA0kyWqywCRcSD0YnPbAj302A=' 'sha256-k7gJ94r8Y64VV5c+MzcfHOhHgcSG61qWt6IXADoJUxQ=' 'sha256-PrZk9WG3eQwXJN2zfri7POQTI1Q/kGkyhrpuSt4Spo8=' https://cdn.socket.io/4.7.5/socket.io.min.js https://accounts.google.com/gsi/ https://cdn.jsdelivr.net/npm/@sapphi-red/web-noise-suppressor@0.3.5/; worker-src 'self' blob:; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob: data:; connect-src 'self' data: blob: https://accounts.google.com https://cdn.jsdelivr.net; frame-src https://accounts.google.com">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'self'; script-src-attr 'none'; script-src 'sha256-nxQ1Tiob9uuEoD2/sHWHL1cHa3k/ddKGDJAXlIn7iZI=' 'sha256-jd0RM8xe73T7JRT0N/TfSxl3yxzvKv4iL40Xk2qo/Ak=' 'sha256-gouFdLasiWVaNePD5RUA0kyWqywCRcSD0YnPbAj302A=' 'sha256-k7gJ94r8Y64VV5c+MzcfHOhHgcSG61qWt6IXADoJUxQ=' 'sha256-PrZk9WG3eQwXJN2zfri7POQTI1Q/kGkyhrpuSt4Spo8=' https://cdn.socket.io/4.7.5/socket.io.min.js https://accounts.google.com/gsi/ https://cdn.jsdelivr.net/npm/@sapphi-red/web-noise-suppressor@0.3.5/; worker-src 'self' blob:; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob: data:; connect-src 'self' data: blob: https://accounts.google.com https://cdn.jsdelivr.net; frame-src https://accounts.google.com">
 <script>
 (() => {
     // Migrate only storage owned by previous Kirra builds on this origin.
@@ -5578,15 +5578,30 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
             // Переподключение и Safari-совместимая авторизация
             let pendingAuth = null;
             let savingSession = Promise.resolve();
+            let browserSessionReady = Promise.resolve(null);
             let signingOut = false;
-            function sessionRequest(path) {
-                return fetch('/session/' + path, { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+            function sessionRequest(path, body) {
+                return fetch('/session/' + path, {
+                    method: 'POST', credentials: 'same-origin', cache: 'no-store',
+                    signal: AbortSignal.timeout(10000),
+                    ...(body ? {headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)} : {})
+                });
             }
 
-            socket.on('connect', () => {
+            socket.on('connect', async () => {
+                const connection = socket.id;
+                browserSessionReady = new Promise(resolve => {
+                    socket.timeout(8000).emit('browser session challenge', (error, challenge) => {
+                        if (error || !challenge) return resolve(null);
+                        resolve(sessionRequest('attach', {challenge}).catch(() => null));
+                    });
+                });
+                const result = await browserSessionReady;
+                if (!socket.connected || socket.id !== connection) return;
                 if (pendingAuth) {
                     const auth = pendingAuth;
                     pendingAuth = null;
+                    if (result?.status === 200) return;
                     if (auth.mode === 'register') {
                         socket.emit('register', auth.data);
                     } else {
@@ -5594,9 +5609,7 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                     }
                     return;
                 }
-                socket.timeout(8000).emit('resume session', (error, restored) => {
-                    if (!error && !restored && myUserId && !signingOut) location.reload();
-                });
+                if (result?.status === 204 && myUserId && !signingOut) location.reload();
             });
 
             // Запрашиваем пуш-уведомления при первом клике на форму входа/регистрации (Защита от блокировок браузера)
@@ -5689,6 +5702,13 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
             const rawEmit = socket.emit.bind(socket);
             socket.emit = function (ev, ...args) {
                 if (ev === 'login' && args[0] && !args[0].totp) loginCreds = { username: args[0].username, password: args[0].password };
+                if (['login','register','register confirm','google login'].includes(ev)) {
+                    const connection = socket.id;
+                    browserSessionReady.then(() => {
+                        if (socket.connected && socket.id === connection && !myUserId) rawEmit(ev, ...args);
+                    });
+                    return socket;
+                }
                 return rawEmit(ev, ...args);
             };
 
@@ -6291,9 +6311,11 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                 totpInput.value = '';
                 flow.password = '';
                 pendingAuth = loginCreds = null;
-                savingSession = sessionRequest('commit').catch(() => null);
-                const sessionResponse = await savingSession;
-                if (!sessionResponse?.ok) kirraDialog('Вход работает в этой вкладке. После обновления страницы может потребоваться войти снова.');
+                if (data.saveBrowserSession) {
+                    savingSession = sessionRequest('commit').catch(() => null);
+                    const sessionResponse = await savingSession;
+                    if (!sessionResponse?.ok) kirraDialog('Не удалось сохранить вход в браузере. После обновления страницы потребуется войти снова.');
+                }
                 loginOverlay.style.display = 'none';
                 appContainer.style.display = 'flex';
                 
@@ -10051,7 +10073,7 @@ myAvatar = canvas.toDataURL('image/jpeg', 0.9);
                     remoteAudio.volume = parseFloat(e.target.value);
                 }
             });
-            sessionRequest('prepare').catch(() => null).finally(() => socket.connect());
+            socket.connect();
         })();
     </script>
 <script id="volna-expressive-ui">
