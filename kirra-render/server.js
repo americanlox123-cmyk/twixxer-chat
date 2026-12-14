@@ -693,6 +693,20 @@ async function kirraNotice(userId, body) {
 }
 async function completeLogin(socket, user, extra) {
     if (user.banned_at) { socket.emit('auth error', 'Аккаунт заблокирован администрацией.'); return; }
+    const rawUA=String(socket.handshake?.headers?.['user-agent']||'');
+    const ua=rawUA.includes('KirraDesktop/')?'KirraDesktop/0.4 Windows':rawUA.includes('KirraAndroid/')?'KirraAndroid/0.4 Android':rawUA.slice(0,300);
+    const raw = extra?.existingToken || crypto.randomBytes(32).toString('hex');
+    const hash = sha256(raw);
+    try {
+        if (extra?.existingToken) {
+            const updated = await pool.query('UPDATE login_tokens SET user_agent=$2,last_used_at=NOW() WHERE token_hash=$1 AND user_id=$3', [hash, ua, user.id]);
+            if (!updated.rowCount) return false;
+        } else {
+            await pool.query('INSERT INTO login_tokens (token_hash, user_id, user_agent, last_used_at) VALUES ($1, $2, $3, NOW())', [hash, user.id, ua]);
+        }
+    } catch (e) { console.error('session:', e.message); socket.disconnect(true); return; }
+    if (!socket.connected) return false;
+    socket.tokenHash = hash;
     socket.userId = user.id;
     socket.username = user.username;
     socket.color = user.color;
@@ -703,21 +717,10 @@ async function completeLogin(socket, user, extra) {
     socket.join(`user-${socket.userId}`);
     announcePresence(socket.userId, true);
     deliverPendingCalls(socket);
-    // Сессия: при обычном входе создаём новую, при входе по сохранённому токену обновляем её
-    const rawUA=String(socket.handshake?.headers?.['user-agent']||'');
-    const ua=rawUA.includes('KirraDesktop/')?'KirraDesktop/0.4 Windows':rawUA.includes('KirraAndroid/')?'KirraAndroid/0.4 Android':rawUA.slice(0,300);
-    try {
-        if (extra && (extra.existingToken || extra.loginToken)) {
-            socket.tokenHash = sha256(extra.existingToken || extra.loginToken);
-            await pool.query('UPDATE login_tokens SET user_agent = $2, last_used_at = NOW() WHERE token_hash = $1', [socket.tokenHash, ua]);
-        } else {
-            const raw = crypto.randomBytes(32).toString('hex');
-            socket.tokenHash = sha256(raw);
-            await pool.query('INSERT INTO login_tokens (token_hash, user_id, user_agent, last_used_at) VALUES ($1, $2, $3, NOW())', [socket.tokenHash, user.id, ua]);
-
-        }
-    } catch (e) { console.error('session:', e.message); socket.disconnect(true); return; }
-    if (!(extra && extra.existingToken) && socket.tokenHash) await kirraNotice(user.id,'Новая сессия: '+new Date().toISOString()+'\nУстройство: '+(ua.startsWith('KirraDesktop/')?'Kirra · Windows':ua.startsWith('KirraAndroid/')?'Kirra · Android':ua)+'\nЕсли это не вы, завершите сессию в настройках безопасности.').catch(e=>console.error('Kirra notice:',e.message));
+    if (!extra?.existingToken) {
+        browserSessions.queueCookie(socket, raw);
+        kirraNotice(user.id,'Новая сессия: '+new Date().toISOString()+'\nУстройство: '+ua+'\nЕсли это не вы, завершите сессию в настройках безопасности.').catch(e=>console.error('Kirra notice:',e.message));
+    }
     socket.emit('auth success', {
         id: user.id, username: user.username, color: user.color,
         quietUntil:Number(user.quiet_until)||0,
@@ -726,6 +729,7 @@ async function completeLogin(socket, user, extra) {
         googleEmail: user.google_email || '', email: user.email || '', twofa: !!user.twofa_email, privacy: privacyOf(user), isAdmin: isAdminName(user.username)
     });
     io.to(`user-${user.id}`).emit('sessions changed');
+    return true;
 }
 
 // ===== Регистрация по почте: отправка писем и защита от массового создания аккаунтов =====
@@ -1013,7 +1017,9 @@ async function getIceServers() {
     }
 }
 
+const browserSessions = require('./browser-session')(app, () => pool, completeLogin, kickSessions);
 io.on('connection', (socket) => {
+    socket.on('resume session', reply => browserSessions.resume(socket, reply));
 
     // Discover: authenticated catalog and server-side moderation.
     function discoverHandler(event, fn) {
@@ -1629,7 +1635,6 @@ io.on('connection', (socket) => {
 
             const user = checkUser.rows[0];
             if (user.banned_at) return socket.emit('auth error', 'Аккаунт заблокирован администрацией.');
-            let loginToken;
             if (user.twofa_email) {
                 if (!data.totp) {
                     // Пароль верный: отправляем код на почту аккаунта
@@ -1661,15 +1666,12 @@ io.on('connection', (socket) => {
                 const c = await checkEmailAction(user.id, 'login2fa', String(data.totp).trim());
                 if (c.status !== 'ok') return socket.emit('auth error', ACTION_ERRORS[c.status]);
                 await pool.query('DELETE FROM email_actions WHERE user_id = $1 AND kind = $2', [user.id, 'login2fa']);
-                // запоминаем устройство, чтобы не просить код при каждом переподключении
-                loginToken = crypto.randomBytes(32).toString('hex');
-                await pool.query('INSERT INTO login_tokens (token_hash, user_id) VALUES ($1, $2)', [sha256(loginToken), user.id]);
             }
             const storedPassword = user.password || '';
             if (!storedPassword.startsWith('scrypt:')) {
                 await pool.query('UPDATE users SET password = $1 WHERE id = $2', [hashPassword(password), user.id]);
             }
-            await completeLogin(socket, user, { loginToken });
+            await completeLogin(socket, user);
         } catch (err) {
             console.error(err);
             socket.emit('auth error', 'Ошибка сервера при входе!');
@@ -1840,9 +1842,7 @@ io.on('connection', (socket) => {
             const r = await pool.query('SELECT * FROM users WHERE google_sub = $1', [info.sub]);
             if (!r.rows.length) return socket.emit('auth error', 'Этот Google-аккаунт не привязан. Войдите по паролю и привяжите его: Настройки → Безопасность.');
             const user = r.rows[0];
-            const raw = crypto.randomBytes(32).toString('hex');
-            await pool.query('INSERT INTO login_tokens (token_hash, user_id) VALUES ($1, $2)', [sha256(raw), user.id]);
-            completeLogin(socket, user, { loginToken: raw });
+            await completeLogin(socket, user);
         } catch (err) {
             console.error(err);
             socket.emit('auth error', 'Ошибка входа через Google.');
